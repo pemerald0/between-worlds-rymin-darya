@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Between Worlds</title><style>
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#0d191e;color:#f4e9d4;font:16px system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center;padding:12px}button{font:inherit;color:inherit;border:1px solid #8da99a;background:#233b3c;padding:9px 14px;border-radius:5px;cursor:pointer}button:hover,button:focus-visible{background:#365853;outline:2px solid #e6cc9c;outline-offset:2px}button:disabled{opacity:.42;cursor:not-allowed}button:active{transform:translateY(1px)}[hidden]{display:none!important}#shell{width:min(1100px,100%);background:#132326;border:1px solid #415b57;padding:10px;box-shadow:0 20px 90px #0008}#shell:fullscreen{width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center}#stage{position:relative;width:100%;aspect-ratio:16/9;background:#16282b;overflow:hidden}#shell:fullscreen #stage{width:min(100%,calc(82vh * 16 / 9))}canvas{width:100%;height:100%;display:block;image-rendering:pixelated;outline:none}#hud{position:absolute;inset:0;pointer-events:none;padding:clamp(6px,1.5vw,15px);display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:clamp(10px,1.7vw,15px)}.tag{background:#13252de8;border:1px solid #6c8a80;padding:4px 8px;letter-spacing:.08em}#world[data-world=B]{color:#e5bbef;border-color:#aa90bd}#objective{position:absolute;bottom:6px;left:6px;right:6px;text-align:center;background:#14262de8;padding:5px;font-size:clamp(10px,1.6vw,14px)}#prompt,#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:15%;background:#14262df2;padding:6px 12px;border:1px solid #d1c49c;text-align:center;pointer-events:none;font-size:clamp(11px,1.7vw,16px);white-space:normal;max-width:95%}#toast{bottom:24%;border-color:#b9a08a}.overlay{position:absolute;inset:0;background:#102127db;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(5px,1.3vw,13px);padding:10px;text-align:center}.overlay h1{font:500 clamp(23px,5vw,64px) Georgia,serif;letter-spacing:.11em;margin:0;color:#f5dfb2;text-shadow:2px 3px #223a3d}.overlay p{max-width:80%;margin:3px 0;font-size:clamp(11px,1.8vw,18px);line-height:1.6}.overlay small{letter-spacing:.08em;font-size:clamp(9px,1.2vw,12px);color:#aac2b6}.overlay button{min-width:120px;font-size:clamp(11px,1.5vw,16px);padding:6px 12px}.dialog{position:absolute;bottom:4%;left:5%;right:5%;background:#13232df5;border:1px solid #d5c19b;box-shadow:4px 4px #08161c88;padding:clamp(7px,2vw,22px);display:flex;align-items:center;gap:12px}.dialog p{flex:1;margin:0;line-height:1.6;font-size:clamp(13px,2vw,21px)}.dialog button{font-size:clamp(10px,1.5vw,15px);white-space:nowrap}#toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:space-between;margin-top:8px}#toolbar button,#touch button{font-size:12px;padding:7px 10px}#touch{display:flex;gap:5px;justify-content:center;margin-top:8px;touch-action:none}#touch button{min-width:42px;user-select:none;touch-action:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(pointer:fine){#touch{display:none}}@media(max-width:500px){body{padding:3px}#shell{padding:4px}#toolbar{gap:3px}#toolbar button{padding:5px;font-size:10px}.overlay{gap:4px}.overlay p{line-height:1.3}.overlay button{padding:3px 8px}.dialog{bottom:2%}}
+</style></head><body><main id="shell"><div id="stage"><canvas id="game" width="640" height="360" tabindex="0" aria-label="Between Worlds game"></canvas><div id="hud" hidden><span id="area" class="tag"></span><span id="world" class="tag"></span><span id="progress" class="tag"></span><div id="objective"></div></div><div id="prompt" hidden></div><div id="toast" role="status" hidden></div><section id="menu" class="overlay"><small>AN ORIGINAL PIXEL ADVENTURE</small><h1>BETWEEN WORLDS</h1><p id="subtitle"></p><p id="introText"></p><button id="new"></button><button id="continue"></button><small id="controlsText"></small></section><section id="pause" class="overlay" hidden><h1>PAUSED</h1><button id="resume"></button><button id="home"></button></section><div id="dialog" class="dialog" role="dialog" aria-label="Story" hidden><p id="line" aria-live="polite"></p><button id="dialogNext"></button></div><section id="ending" class="overlay" hidden><small>BETWEEN WORLDS · THE END</small><h1 id="endTitle"></h1><p id="dedication"></p><button id="again"></button></section></div><div id="toolbar"><button id="shift"></button><button id="interact"></button><button id="pauseButton"></button><button id="mute"></button><button id="full"></button></div><div id="touch" aria-label="Movement"><button data-key="ArrowLeft" aria-label="Left">←</button><button data-key="ArrowUp" aria-label="Up">↑</button><button data-key="ArrowDown" aria-label="Down">↓</button><button data-key="ArrowRight" aria-label="Right">→</button></div></main><script>"use strict";(function startGame(C, makeModel){
+ const M=makeModel(), $=id=>document.getElementById(id), canvas=$("game"),g=canvas.getContext("2d");
+ g.imageSmoothingEnabled=false;
+ const W=640,H=360, keys=new Set(), held=new Set(), keyName=e=>e.code, reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ let s=M.fresh(), mode="menu", dialog=null, dialogNext=null, t=0,last=0,shiftAt=-999,blockedAt=-999,face=1,moving=false,cat={x:0,y:0,i:0},audio=null,master=null,muted=false,melodyStep=0,melodyAt=0,finalAt=0;
+ const storeKey="between-worlds-save-v1-"+C.id, safeRead=()=>{try{return JSON.parse(localStorage.getItem(storeKey))}catch{return null}};
+ function save(){try{localStorage.setItem(storeKey,JSON.stringify(s))}catch{}}
+ function resetCompanion(){const p=M.maps[s.stage][C.animal][0];cat={x:p[0],y:p[1],i:0}}
+ function display(id,visible){$(id).hidden=!visible}
+ function sync(){
+  $("area").textContent=C.areas[s.stage];$("world").textContent=s.finished?C.ui.joined:s.world==="A"?C.ui.before:C.ui.after;
+  $("world").dataset.world=s.world;
+  $("objective").textContent=C.hints[M.target(s)]||"";
+  $("progress").textContent=(Number(s.bridge)+Number(s.reflection)+Number(s.finished))+" / 3";
+  $("shift").disabled=!s.unlocked||s.finished;
+ }
+ function openDialog(lines,next){if(!lines?.length){next?.();return}dialog=[...lines];dialogNext=next;mode="dialog";keys.clear();$("line").textContent=dialog.shift();display("dialog",true);display("prompt",false);$("dialogNext").focus()}
+ function advance(){if(mode!=="dialog")return;if(dialog.length){$("line").textContent=dialog.shift();return}display("dialog",false);dialog=null;mode="play";const next=dialogNext;dialogNext=null;canvas.focus();next?.()}
+ function begin(continueGame){
+  s=continueGame?M.restore(safeRead()):M.fresh();resetCompanion();mode="play";display("menu",false);display("pause",false);display("ending",false);display("hud",true);sync();canvas.focus();initAudio();save();
+  if(s.finished){finish(true);return}
+  if(!continueGame)openDialog(C.lines.intro);
+ }
+ function pause(){if(mode!=="play")return;mode="pause";keys.clear();held.clear();display("pause",true);display("prompt",false);save();$("resume").focus()}
+ function resume(){mode="play";display("pause",false);canvas.focus()}
+ function home(){mode="menu";keys.clear();held.clear();display("pause",false);display("dialog",false);display("ending",false);display("hud",false);display("prompt",false);display("menu",true);$("continue").disabled=!safeRead();$("new").focus()}
+ function initAudio(){
+  try{if(!audio){audio=new (window.AudioContext||window.webkitAudioContext)();master=audio.createGain();master.gain.value=muted?0:0.16;master.connect(audio.destination)}audio.resume().catch(()=>{})}catch{}
+ }
+ function tone(freq,duration,volume=.12,type="sine",delay=0){
+  if(!audio||!master||muted||audio.state!=="running")return;
+  const a=audio.currentTime+delay,o=audio.createOscillator(),v=audio.createGain();o.type=type;o.frequency.value=freq;v.gain.setValueAtTime(.001,a);v.gain.exponentialRampToValueAtTime(volume,a+.035);v.gain.exponentialRampToValueAtTime(.001,a+duration);o.connect(v);v.connect(master);o.start(a);o.stop(a+duration+.02);
+ }
+ function chime(){[392,523.25,659.25].forEach((f,i)=>tone(f,.55,.12,"sine",i*.07))}
+ function toggleMute(){muted=!muted;if(master)master.gain.value=muted?0:.16;$("mute").textContent=muted?C.ui.soundOff:C.ui.soundOn}
+ function doShift(){if(mode!=="play"||t-shiftAt<.15)return;const r=M.shift(s);if(r==="shift"){shiftAt=t;tone(s.world==="B"?523.25:349.23,.18,.2,"triangle");sync();save()}else{blockedAt=t;tone(140,.14,.12,"triangle");toast(r==="locked"?C.ui.locked:C.ui.blocked)}}
+ let toastUntil=0;function toast(str){$("toast").textContent=str;toastUntil=t+2.8;display("toast",true)}
+ function nearby(){const m=M.maps[s.stage], list=m.objects.map(o=>o[0]);if(m.exit)list.push("exit");return list.filter(id=>M.available(s,id)).map(id=>({id,p:M.position(s,id)})).map(o=>({...o,d:Math.hypot(s.x-o.p[0],s.y-o.p[1])})).filter(o=>o.d<=29).sort((a,b)=>a.d-b.d)[0]?.id}
+ function act(){if(mode==="dialog"){advance();return}if(mode!=="play")return;const id=nearby();if(!id){if(Math.hypot(s.x-cat.x,s.y-cat.y)<40){tone(C.animal==="cat"?720:440,.18,.1,"triangle");toast(C.ui.companionHint)}return}const r=M.interact(s,id);if(!r)return;sync();save();if(r==="next"){resetCompanion();openDialog(C.lines["area"+s.stage]);return}if(r==="finish"){chime();finish(false);return}if(["note","reflection","flower","tree","lamp","bell"].includes(r))chime();openDialog(C.lines[r]||[C.ui.done])}
+ function finish(skip){
+  mode="final";finalAt=t;keys.clear();held.clear();display("prompt",false);sync();save();
+  if(skip){endCard();return}
+ }
+ function endCard(){if(mode==="ending")return;mode="ending";display("ending",true);display("hud",false);$("endTitle").textContent=C.endTitle;$("dedication").textContent=C.dedication;$("again").focus()}
+ function keyDown(e){
+  const k=keyName(e);if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space","KeyW","KeyA","KeyS","KeyD","KeyE","Escape"].includes(k)&&!(e.target instanceof HTMLButtonElement&&["Space","Enter"].includes(k)))e.preventDefault();
+  if(e.repeat||held.has(k))return;
+  if(e.target instanceof HTMLButtonElement&&["Space","Enter"].includes(k))return;
+  held.add(k);
+  if(mode==="dialog"&&["Enter","KeyE","Space"].includes(k)){advance();return}
+  if(k==="Escape"){if(mode==="play")pause();else if(mode==="pause")resume();return}
+  if(mode!=="play")return;
+  if(k==="Space")doShift();else if(k==="KeyE"||k==="Enter")act();else keys.add(k)
+ }
+ addEventListener("keydown",keyDown);addEventListener("keyup",e=>{held.delete(keyName(e));keys.delete(keyName(e))});addEventListener("blur",()=>{keys.clear();held.clear();if(mode==="play")pause()});
+ $("new").onclick=()=>{if(safeRead()&&!confirm(C.ui.restart))return;begin(false)};$("continue").onclick=()=>begin(true);$("resume").onclick=resume;$("home").onclick=home;$("again").onclick=()=>begin(false);$("dialogNext").onclick=advance;$("mute").onclick=toggleMute;$("pauseButton").onclick=pause;
+ $("full").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("shell").requestFullscreen()}catch{toast(C.ui.fullError)}};
+ $("shift").onclick=()=>{canvas.focus();doShift()};$("interact").onclick=()=>{canvas.focus();act()};
+ for(const b of document.querySelectorAll("[data-key]")){const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(mode==="play")keys.add(k)});for(const ev of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(ev,()=>keys.delete(k))}
+ function update(dt){
+  if(mode==="play"){
+   let dx=Number(keys.has("ArrowRight")||keys.has("KeyD"))-Number(keys.has("ArrowLeft")||keys.has("KeyA")),dy=Number(keys.has("ArrowDown")||keys.has("KeyS"))-Number(keys.has("ArrowUp")||keys.has("KeyW"));
+   moving=!!(dx||dy);if(dx)face=Math.sign(dx);const n=Math.hypot(dx,dy)||1,step=98*dt;
+   if(M.walkable(s.stage,s.world,s.x+dx/n*step,s.y))s.x+=dx/n*step;
+   if(M.walkable(s.stage,s.world,s.x,s.y+dy/n*step))s.y+=dy/n*step;
+   const id=nearby();display("prompt",!!id);if(id)$("prompt").textContent=C.ui.interact+" · "+C.objects[id];
+   if(t>toastUntil)display("toast",false);
+  }else moving=false;
+  if(mode==="play"||mode==="final"){
+   const route=M.maps[s.stage][C.animal], target=M.target(s);
+   let limit=s.stage===0?(!s.unlocked?1:!s.bridge?(s.world==="B"?4:2):route.length-1):s.stage===1?(!s.spark?1:!s.lit?2:!s.reflection?3:route.length-1):(!s.bell?1:!s.flower?3:route.length-1);
+   if(C.animal==="swan"&&s.stage===0)limit=!s.unlocked?1:!s.bridge?3:route.length-1;
+   if(mode==="final")limit=route.length-1;
+   limit=Math.min(route.length-1,limit);
+   if(cat.i<limit){const p=route[cat.i+1],dx=p[0]-cat.x,dy=p[1]-cat.y,d=Math.hypot(dx,dy),step=dt*(C.animal==="cat"?56:38);if(d<=step){cat.x=p[0];cat.y=p[1];cat.i++}else{cat.x+=dx/d*step;cat.y+=dy/d*step}}
+  }
+  if(mode==="final"&&t-finalAt>1.7){openDialog(C.lines.ending,endCard)}
+  if(["play","dialog","final"].includes(mode)&&t>melodyAt){melodyAt=t+1.45;const notes=[261.63,329.63,392,293.66,349.23,440,329.63,392];tone(notes[melodyStep++%notes.length],1.9,.06,"sine");if(s.world==="B"||s.finished)tone(notes[(melodyStep+2)%notes.length]*2,1.4,.025,"triangle",.15)}
+ }
+ function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)}
+ function rng(n){let a=Math.imul(n+13,1664525)+1013904223;return ((a>>>0)%10000)/10000}
+ function tree(x,y,b){rect(x-3,y-2,6,18,"#563e39");rect(x-18,y-22,36,28,b?"#244e52":"#234743");rect(x-22,y-15,44,14,b?"#244e52":"#234743");rect(x-14,y-30,28,10,b?"#386764":"#345a4b");rect(x-16,y-18,15,5,b?"#51877b":"#47735b");rect(x+6,y-8,12,4,b?"#3e7771":"#365c50");rect(x-4,y+9,2,5,"#93694c")}
+ function flower(x,y,b){rect(x,y,2,6,b?"#72a983":"#6c9470");rect(x-2,y-2,6,3,b?"#dca9ef":"#d4c28a");rect(x,y-4,2,7,b?"#f4d5ff":"#e8d9a1")}
+ function drawWater(a,b,w,h,after){
+  rect(a-3,b-3,w+6,h+6,"#72927b");rect(a,b,w,h,after?"#294965":"#284b58");rect(a+2,b+2,w-4,h-4,after?"#315b7d":"#325c66");
+  for(let i=0;i<Math.floor(w*h/420);i++){let x=a+5+rng(i*7+19)*(w-18),y=b+5+rng(i*7+31)*(h-10);x+=Math.sin(t*.8+i)*2;rect(x,y,4+Math.floor(rng(i+4)*12),1,after?"#6b8ba6":"#527e83")}
+ }
+ function person(x,y,partner=false){x=Math.round(x/2)*2;y=Math.round(y/2)*2;const bob=moving&&!partner?Math.round(Math.sin(t*14)*1.5):0;rect(x-9,y+5,18,4,"#1b3938");rect(x-6,y-17+bob,12,10,partner?C.partnerHair:"#392e38");rect(x-4,y-14+bob,8,7,"#e1ad8b");rect(x-7,y-8+bob,14,11,partner?C.partnerColor:C.playerColor);rect(x-9,y-6+bob,3,8,"#c28c70");rect(x+6,y-6+bob,3,8,"#c28c70");rect(x-5,y+3+bob,4,5,partner?"#584467":"#293949");rect(x+1,y+3-bob,4,5,partner?"#584467":"#293949");rect(x+(face>0?2:-3),y-12+bob,2,2,"#352d38");if(partner){rect(x-8,y-12,3,13,C.partnerHair);rect(x+5,y-12,3,13,C.partnerHair)}}
+ function companion(){let x=Math.round(cat.x),y=Math.round(cat.y);if(C.animal==="swan"){rect(x-12,y+5,24,1,"#87aebf");rect(x-11,y-2,21,9,"#dce7e4");rect(x-8,y-5,14,10,"#fff5e2");rect(x+5,y-15,5,13,"#fff5e2");rect(x+6,y-17,7,6,"#fff5e2");rect(x+13,y-14,5,3,"#e7a55d");rect(x+11,y-15,2,2,"#25353c");rect(x-10,y-1,11,3,"#b9d3d5");}else{rect(x-9,y+5,18,3,"#24413e");rect(x-7,y-5,12,11,"#18212d");rect(x+1,y-11,10,10,"#19212b");rect(x+1,y-14,3,5,"#19212b");rect(x+8,y-14,3,5,"#19212b");rect(x+3,y-8,2,2,"#e9c67c");rect(x+8,y-8,2,2,"#e9c67c");rect(x-11,y-5+Math.round(Math.sin(t*3)*2),5,3,"#19212b");rect(x-8,y-9,3,5,"#19212b");}}
+ function glow(x,y,r,color){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,color);q.addColorStop(1,"transparent");g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}
+ function marker(x,y,active){if(!active)return;rect(x-1,y-25+Math.round(Math.sin(t*3)*2),3,3,"#f9e9b0");rect(x-3,y-23+Math.round(Math.sin(t*3)*2),7,1,"#f9e9b0")}
+ function object(id,x,y,after){
+  if(id==="tree"){tree(x,y,after);if(after)for(let i=0;i<4;i++)flower(x-13+i*8,y+8,true)}
+  if(id==="note"||id==="reflection"){if(id==="reflection")glow(x,y,22,"#e2cb8640");rect(x-8,y-6,16,12,"#f0d8a5");rect(x-5,y-3,10,1,"#a58365");rect(x-5,y,7,1,"#a58365");rect(x-5,y+3,9,1,"#a58365")}
+  if(id==="spark"){glow(x,y,27,"#f2ca7260");rect(x-2,y-7,4,12,"#ffdc8b");rect(x-6,y-2,12,3,"#fff1be")}
+  if(id==="lamp"){rect(x-2,y-12,4,25,"#604938");rect(x-7,y-22,14,13,"#453e3b");rect(x-4,y-19,8,7,s.lit?"#ffdc89":"#71837c");if(s.lit)glow(x,y-15,38,"#efc46b72")}
+  if(id==="bell"){rect(x-9,y-15,18,3,"#9c8262");rect(x-2,y-12,4,5,"#ba9460");rect(x-7,y-8,14,10,"#d9ab61");rect(x-9,y+1,18,3,"#e9c584");rect(x-2,y+4,4,3,"#d8ac66")}
+  if(id==="flower"){glow(x,y,30,"#e2b8ee70");for(let i=0;i<5;i++)flower(x-10+i*5,y+Math.round(Math.sin(i)*3),true)}
+  if(id==="symbol"){rect(x-17,y-7,34,18,"#737e79");rect(x-15,y-9,30,5,"#a3aba0");rect(x-8,y-2,6,6,s.flower?"#ffdbab":"#3e5353");rect(x+2,y-2,6,6,s.flower?"#ffdbab":"#3e5353");rect(x-2,y,4,2,"#c5b699")}
+  marker(x,y,M.available(s,id));
+ }
+ function render(){
+  const after=s.world==="B"||s.finished,m=M.maps[s.stage];rect(0,0,W,H,after?"#365b51":"#36584b");
+  for(let i=0;i<1550;i++){let x=Math.floor(rng(i*13+7)*320)*2,y=Math.floor(rng(i*17+2)*180)*2;rect(x,y,2+2*(i%3),2,after?["#3d6559","#31564d","#416b60"][i%3]:["#3e6051","#315146","#416454"][i%3])}
+  g.strokeStyle=after?"#7c8d79":"#77866b";g.lineWidth=30;g.lineCap="round";g.beginPath();g.moveTo(m.spawn[0],m.spawn[1]);if(s.stage===0){g.lineTo(328,260);g.lineTo(328,95);g.lineTo(576,64)}else if(s.stage===1){g.lineTo(224,270);g.lineTo(475,270);g.lineTo(575,62)}else{g.lineTo(150,285);g.lineTo(535,285)}g.stroke();g.lineWidth=24;g.strokeStyle=after?"#a0a48a":"#969778";g.stroke();
+  for(const w of m.water)drawWater(...w,after);
+  if(m.bridge){let [x,y,w,h]=m.bridge;for(let j=0;j<h;j+=5){if(!after&&j>11&&j<h-11)continue;rect(x,y+j,w,4,"#997b59");rect(x+2,y+j+1,w-4,1,"#c1a078")}rect(x-2,y,3,after?h:12,"#604b3e");rect(x+w-1,y,3,after?h:12,"#604b3e");if(!after){rect(x-2,y+h-12,3,12,"#604b3e");rect(x+w-1,y+h-12,3,12,"#604b3e")}}
+  for(let i=0;i<72;i++){let x=18+rng(i*19+80)*604,y=48+rng(i*31+5)*291;if(!M.walkable(s.stage,"A",x,y)||!M.walkable(s.stage,"B",x,y)||m.objects.some(o=>Math.hypot(x-o[1],y-o[2])<27)||m.exit&&Math.hypot(x-m.exit[0],y-m.exit[1])<25)continue;if(i%4===0||after)flower(x,y,after&&i%3!==0);else{rect(x,y,2,4,"#78936c");rect(x+2,y+2,3,2,"#527d63")}}
+  for(let x=20;x<640;x+=42){tree(x,35+(x%3)*4,after);tree(x+9,355,after)}
+  for(let y=77;y<330;y+=49){tree(6,y,after);tree(634,y+9,after)}
+  for(const [id,x,y,w] of m.objects){if(w!=="both"&&w!==s.world&&!s.finished)continue;if(id==="spark"&&s.spark||id==="flower"&&!s.bell||id==="reflection"&&!s.lit||id==="note"&&s.bridge)continue;object(id,x,y,after)}
+  if(m.exit){const [x,y]=m.exit;rect(x-14,y-10,28,18,"#58705d");rect(x-9,y-13,18,4,"#acb399");rect(x-3,y-3,6,8,"#e5d9a9");marker(x,y,true)}
+  if(after){for(let i=0;i<25;i++){let x=20+rng(i*7+52)*600+Math.sin(t*.6+i)*6,y=45+rng(i*11+70)*300+Math.cos(t*.5+i)*4;rect(x,y,2,2,i%3?"#e5c58b":"#c5a4e2")}}
+  companion();if(s.finished)person(400,285,true);person(s.x,s.y);
+  if(s.finished){glow(360,282,90,"#f4ce9c26");if(!reduced)for(let i=0;i<12;i++)rect(355+Math.sin(i*2.3+t)*45,268+Math.cos(i*1.7+t*.5)*26,2,2,"#ffdfb2")}
+  if(!reduced&&t-shiftAt<.15){g.globalAlpha=(1-(t-shiftAt)/.15)*.22;for(let i=0;i<6;i++)rect(0,Math.floor(rng(i+Math.floor(t*60))*H),W,2+i%3*2,after?"#a6a5e8":"#a8d2c7");g.globalAlpha=1}
+  if(t-blockedAt<.18){g.strokeStyle="#e0b5a5";g.lineWidth=2;g.strokeRect(2,2,636,356)}
+ }
+ function loop(ms){const dt=Math.min(.045,(ms-last)/1000||0);last=ms;t+=dt;update(dt);render();requestAnimationFrame(loop)}
+ document.documentElement.lang=C.lang;document.title="Between Worlds";for(const [id,str] of Object.entries(C.labels))$(id).textContent=str;
+ $("subtitle").textContent=C.subtitle;$("introText").textContent=C.introText;$("controlsText").textContent=C.controlsText;
+ $("dialog").dir=C.dir;$("objective").dir=C.dir;$("ending").dir=C.dir;$("toast").dir=C.dir;
+ $("continue").disabled=!safeRead();resetCompanion();sync();requestAnimationFrame(loop);
+})({"areas":["01 / THE WOODS","02 / THE GARDEN","03 / THE CLEARING"],"ui":{"before":"WORLD A","after":"WORLD B","joined":"TOGETHER","interact":"E / INTERACT","locked":"Follow your companion to the old tree.","blocked":"You cannot shift here. Move to solid ground.","restart":"Start a new journey and replace the checkpoint?","soundOn":"Sound on","soundOff":"Sound off","fullError":"Fullscreen is not available.","done":"Done.","companionHint":"Your companion is watching the path."},"labels":{"new":"Begin journey","continue":"Continue","resume":"Resume","home":"Main menu","again":"Play again","dialogNext":"Continue","mute":"Sound on","full":"Fullscreen","pauseButton":"Pause","shift":"SPACE · Shift","interact":"E · Interact"},"objects":{"tree":"Old tree","note":"Note","spark":"Light","lamp":"Lantern","reflection":"Reflection","bell":"Bell","flower":"Flower","symbol":"Two circles","exit":"Next area"},"id":"rd","animal":"cat","lang":"en","dir":"ltr","subtitle":"A little universe · Rymin & Darya","introText":"A quiet journey through two ways of seeing the same world.","controlsText":"WASD / arrows to move · E to interact · Space to shift · Esc to pause","endTitle":"A little universe","dedication":"Darya — somewhere between two worlds, I found a whole new universe. Happy second anniversary. — Rymin","playerColor":"#7798b5","partnerColor":"#ab90c8","partnerHair":"#352c38","hints":{"tree":"Follow Goojak to the old tree. Press E.","note":"Find a way across the river. Look for a note in World B.","exit":"Follow the trail to the next area.","spark":"Find the little light in World A.","lamp":"Bring the light to the lantern.","reflection":"Shift to World B and examine the reflection.","bell":"Find and ring the bell in World A.","flower":"Shift to World B and find the glowing flower.","symbol":"Return to the two circles by the shore."},"lines":{"intro":["Some things don't change the world.","They change the way you see it."],"tree":["Something feels different here.","Same place. Different feeling.","Press Space to see the other side."],"treeAgain":["Same place. Different feeling."],"note":["I wonder if you can see this too."],"area1":["It's the little things."],"spark":["A little light. Perhaps it belongs somewhere."],"needSpark":["The lantern needs a light. Look in World A."],"lamp":["They mean more than you think."],"lampAgain":["The light stays with you."],"reflection":["Two worlds. One little universe."],"area2":["I think this place is changing.","Or maybe I'm just seeing it differently now."],"bell":["A sound that carries through both worlds."],"bellAgain":["The sound is still echoing."],"flower":["I don't know when it happened.","But everything feels a little different now."],"needPattern":["The two circles respond to a bell and a flower."],"needNote":["There is still something to discover across the river."],"needReflection":["There is something waiting in the reflection."],"ending":["Maybe the world was always beautiful.","Darya: You found this place too?","Rymin: I think it found us.","Darya: I was looking for you, too.","Darya: It's beautiful here.","Rymin: It is. Even more now."]}},function makeModel(){
+ const W=640,H=360,R=6;
+ const maps=[
+ {water:[[12,145,616,51]],bridge:[304,145,48,51],spawn:[72,298],exit:[576,64],objects:[["tree",128,259,"both"],["note",389,103,"B"]],cat:[[108,281],[128,270],[280,235],[328,212],[328,129],[389,115],[560,80]],swan:[[100,170],[170,170],[280,170],[380,170],[500,170],[566,170]]},
+ {water:[[257,118,162,117]],spawn:[72,297],exit:[575,62],objects:[["spark",103,100,"A"],["lamp",224,258,"both"],["reflection",448,184,"B"]],cat:[[112,280],[103,114],[224,272],[448,196],[554,78]],swan:[[280,172],[310,140],[387,146],[396,205],[300,212]]},
+ {water:[[172,96,316,145]],spawn:[72,298],objects:[["bell",94,182,"A"],["flower",535,270,"B"],["symbol",320,285,"both"]],cat:[[112,282],[94,195],[150,263],[535,284],[320,298],[400,298]],swan:[[200,205],[255,190],[320,210],[410,205],[450,215]]}
+ ];
+ const fresh=()=>({stage:0,world:"A",x:72,y:298,unlocked:false,bridge:false,spark:false,lit:false,reflection:false,bell:false,flower:false,finished:false});
+ function walkable(stage,world,x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<R+12||x>W-R-12||y<R+40||y>H-R-10)return false;
+  const m=maps[stage]; if(!m)return false;
+  for(const [a,b,w,h] of m.water){
+   if(x+R>a&&x-R<a+w&&y+R>b&&y-R<b+h){
+    if(m.bridge&&world==="B"&&x-R>=m.bridge[0]&&x+R<=m.bridge[0]+m.bridge[2])continue;
+    return false;
+   }
+  }
+  return true;
+ }
+ function shift(s){
+  if(!s.unlocked||s.finished)return "locked";
+  const next=s.world==="A"?"B":"A";
+  if(!walkable(s.stage,next,s.x,s.y))return "blocked";
+  s.world=next;return "shift";
+ }
+ function available(s,id){
+  const m=maps[s.stage];if(!m||s.finished)return false;
+  if(id==="exit")return !!m.exit;
+  const o=m.objects.find(o=>o[0]===id);if(!o||(o[3]!=="both"&&o[3]!==s.world))return false;
+  if(id==="note")return !s.bridge;
+  if(id==="reflection")return s.lit&&!s.reflection;
+  if(id==="spark")return !s.spark;
+  if(id==="flower")return s.bell&&!s.flower;
+  return true;
+ }
+ function position(s,id){const m=maps[s.stage];return id==="exit"?m.exit:m.objects.find(o=>o[0]===id)?.slice(1,3)}
+ function interact(s,id){
+  const p=position(s,id);
+  if(!p||!available(s,id)||Math.hypot(s.x-p[0],s.y-p[1])>29)return null;
+  switch(id){
+   case "tree":if(s.unlocked)return "treeAgain";s.unlocked=true;return "tree";
+   case "note":s.bridge=true;return "note";
+   case "spark":s.spark=true;return "spark";
+   case "lamp":if(!s.spark)return "needSpark";if(s.lit)return "lampAgain";s.lit=true;return "lamp";
+   case "reflection":s.reflection=true;return "reflection";
+   case "bell":if(s.bell)return "bellAgain";s.bell=true;return "bell";
+   case "flower":s.flower=true;return "flower";
+   case "symbol":if(!s.bell||!s.flower)return "needPattern";s.finished=true;return "finish";
+   case "exit":if(s.stage===0&&!s.bridge)return "needNote";if(s.stage===1&&!s.reflection)return "needReflection";s.stage++;[s.x,s.y]=maps[s.stage].spawn;s.world="A";return "next";
+  }
+  return null;
+ }
+ function target(s){
+  if(s.stage===0)return !s.unlocked?"tree":!s.bridge?"note":"exit";
+  if(s.stage===1)return !s.spark?"spark":!s.lit?"lamp":!s.reflection?"reflection":"exit";
+  return !s.bell?"bell":!s.flower?"flower":"symbol";
+ }
+ function restore(v){
+  const s=fresh(); if(!v||!Number.isInteger(v.stage)||v.stage<0||v.stage>2||!["A","B"].includes(v.world))return s;
+  for(const k of Object.keys(s))if(typeof v[k]===typeof s[k])s[k]=v[k];
+  if(s.stage>0&&(!s.unlocked||!s.bridge)||s.stage>1&&(!s.spark||!s.lit||!s.reflection)||s.finished&&(!s.bell||!s.flower||s.stage!==2))return fresh();
+  if(!walkable(s.stage,s.world,s.x,s.y)){[s.x,s.y]=maps[s.stage].spawn;s.world="A"}
+  return s;
+ }
+ return {maps,fresh,walkable,shift,available,position,interact,target,restore};
+});</script></body></html>
