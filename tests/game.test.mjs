@@ -51,3 +51,12 @@ console.log('Game script syntax, progression, collision, persistence and map rea
 
 assert.ok(html.includes("Rymin & Darya"));
 assert.ok(!html.includes("Zeinab"));
+
+for(const character of ['rymin','darya']){
+ const data=script.match(new RegExp(character+':loadSprite\\("(data:image/png;base64,[A-Za-z0-9+/=]+)"\\)'))?.[1];
+ assert.ok(data,character+' embedded sprite');
+ const png=Buffer.from(data.split(',')[1],'base64');
+ assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
+ assert.equal(png.readUInt32BE(20),46);
+ assert.equal(png[25],6,'sprite RGBA transparency');
+}
